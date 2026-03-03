@@ -1,0 +1,8 @@
+extends:
+  - spectral:oas
+
+rules:
+  info-contact: off
+  info-description: warn
+  operation-description: off
+  operation-tags: warn
