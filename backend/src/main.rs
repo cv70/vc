@@ -8,7 +8,7 @@ mod utils;
 
 use std::error::Error;
 
-use crate::config::config::AppConfig;
+use crate::config::config::{AppConfig, parse_config_path_from_args};
 use crate::domain::financing::api::{
     api_create_business_plan, api_delete_business_plan, api_get_business_plan,
     api_get_business_plans, api_update_business_plan,
@@ -68,7 +68,10 @@ fn app_route() -> Router<AppState> {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     // Load configuration
-    let config = AppConfig::load()?;
+    let config = match parse_config_path_from_args(std::env::args()) {
+        Some(config_path) => AppConfig::load_from_path(&config_path)?,
+        None => AppConfig::load()?,
+    };
 
     // Initialize infrastructure registry
     let registry = Registry::new(&config).await?;

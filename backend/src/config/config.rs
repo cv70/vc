@@ -1,6 +1,8 @@
 // Application configuration
-use serde::{Deserialize, Serialize};
+use std::fs;
+
 use anyhow::Result;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct AppConfig {
@@ -68,45 +70,105 @@ pub struct BrowserConfig {
 }
 
 impl AppConfig {
+    pub fn load_from_path(path: &str) -> Result<Self> {
+        let raw = fs::read_to_string(path)?;
+        let config: AppConfig = serde_yaml::from_str(&raw)?;
+        Ok(config)
+    }
+
     pub fn load() -> Result<Self> {
-        Ok(AppConfig {
-            server: ServerConfig {
-                env: "dev".to_string(),
-                host: "0.0.0.0".to_string(),
-                port: 8888,
-            },
-            database: DatabaseConfig {
-                host: "localhost".to_string(),
-                user: "root".to_string(),
-                pass: "pass".to_string(),
-                db_name: "vc_backend".to_string(),
-            },
-            redis: RedisConfig {
-                host: "localhost".to_string(),
-                port: 6379,
-                pass: None,
-            },
-            vector: VectorConfig {
-                host: "localhost".to_string(),
-                api_key: "".to_string(),
-            },
-            scylla: ScyllaConfig {
-                host: "localhost".to_string(),
-                user: "scylla".to_string(),
-                pass: "scylla".to_string(),
-            },
-            llm: LLMConfig {
-                base_url: "http://localhost:11434".to_string(),
-                model: "qwen2".to_string(),
-                timeout: 30,
-                max_tokens: Some(2048),
-            },
-            text_embedding: EmbeddingConfig {
-                base_url: "http://localhost:11434".to_string(),
-            },
-            browser: BrowserConfig {
-                url: "http://localhost:9222".to_string(),
-            },
-        })
+        Self::load_from_path("config.yaml")
+    }
+}
+
+pub fn parse_config_path_from_args<I>(args: I) -> Option<String>
+where
+    I: IntoIterator<Item = String>,
+{
+    let mut iter = args.into_iter();
+    while let Some(arg) = iter.next() {
+        if arg == "--config" {
+            return iter.next();
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use super::{AppConfig, parse_config_path_from_args};
+
+    fn unique_temp_path() -> String {
+        let ts = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system time should be after unix epoch")
+            .as_nanos();
+        format!("/tmp/vc-config-test-{ts}.yaml")
+    }
+
+    #[test]
+    fn load_from_yaml_file_reads_values() {
+        let path = unique_temp_path();
+        let body = r#"
+server:
+  env: test
+  host: 127.0.0.1
+  port: 9999
+database:
+  host: db
+  user: u
+  pass: p
+  db_name: d
+redis:
+  host: redis
+  port: 6379
+  pass: null
+vector:
+  host: vector
+  api_key: key
+scylla:
+  host: scylla
+  user: su
+  pass: sp
+llm:
+  base_url: http://llm
+  model: qwen
+  timeout: 42
+  max_tokens: 1024
+text_embedding:
+  base_url: http://embed
+browser:
+  url: http://browser
+"#;
+        fs::write(&path, body).expect("should write temp yaml");
+
+        let config = AppConfig::load_from_path(&path).expect("should parse yaml");
+        fs::remove_file(&path).expect("should clean temp yaml");
+
+        assert_eq!(config.server.env, "test");
+        assert_eq!(config.server.port, 9999);
+        assert_eq!(config.database.db_name, "d");
+        assert_eq!(config.llm.timeout, 42);
+    }
+
+    #[test]
+    fn parse_config_path_from_args_supports_long_flag() {
+        let args = vec![
+            "vc-backend".to_string(),
+            "--config".to_string(),
+            "/tmp/a.yaml".to_string(),
+        ];
+        let path = parse_config_path_from_args(args);
+        assert_eq!(path.as_deref(), Some("/tmp/a.yaml"));
+    }
+
+    #[test]
+    fn parse_config_path_from_args_defaults_when_flag_absent() {
+        let args = vec!["vc-backend".to_string()];
+        let path = parse_config_path_from_args(args);
+        assert_eq!(path, None);
     }
 }

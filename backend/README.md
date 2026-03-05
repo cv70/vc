@@ -13,6 +13,15 @@ cd backend
 cargo run
 ```
 
+默认会加载 `backend/config.yaml`。
+
+如需指定配置文件路径：
+
+```bash
+cd backend
+cargo run -- --config /path/to/config.yaml
+```
+
 ## 项目结构
 
 ```
